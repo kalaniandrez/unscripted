@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unscripted</title>
+<!-- Unscripted: a teleprompter for talking points, not scripts. Open ?talk=example.
+     Left: your points. The one you are on lights up; the ones you covered get a check and the time.
+     Right: what you say, live, with timestamps, plus ideas for the current point.
+     Speech comes from listener.py (Whisper, on your Mac). ?test=1 lets you type instead of talking;
+     ?engine=browser opts in to the browser's own speech recognition (that one may use its maker's servers). -->
+<link rel="stylesheet" href="style.css">
+<script src="core.js"></script>
+</head>
+<body class="app">
+<div class="window">
+  <div class="bar">
+    <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="title" id="title">Unscripted</span>
+    <div class="bar-end">
+      <span class="status" id="status" role="status">no listener</span>
+      <span class="meter" id="meter" title="Mic level. The line is the sensitivity."><b></b><i></i></span>
+      <span class="clock" id="clock" aria-label="take time">0:00</span>
+      <button class="btn primary" id="bListen" title="Space">Listen</button>
+      <button class="btn rec" id="bRec" title="R: record your camera and mic">Record</button>
+      <button class="btn" id="bFocus" aria-pressed="false" title="F: the current point, big">Focus</button>
+      <button class="btn" id="bStrip" title="T: a small window on top of everything; drag it under your camera">Strip</button>
+      <button class="btn" id="bMic" title="M: test your mic and camera">Mic</button>
+      <button class="btn" id="bSave" title="S">Save</button>
+      <button class="btn" id="bNew" title="N: save this take and start another">New take</button>
+      <button class="swatch" id="bLook" title="Appearance: themes, colors and text size" aria-label="Appearance"></button>
+    </div>
+  </div>
+  <div class="stage">
+  <div class="columns">
+    <section class="panel" id="left" aria-label="Your points">
+      <div class="eyebrow" id="eyebrow">talking points</div>
+      <h1 id="h1">Points</h1>
+      <div class="progress"><span class="track"><span class="fill" id="fill"></span></span><b id="count">0 of 0</b></div>
+      <div id="points"></div>
+      <p class="keys"><kbd>Space</kbd> listen · <kbd>1</kbd> to <kbd>9</kbd> mark a point · click a point to change it · <kbd>F</kbd> focus · <kbd>T</kbd> strip · <kbd>M</kbd> mic · <kbd>S</kbd> save · <kbd>N</kbd> new take</p>
+    </section>
+    <section class="panel" id="right" aria-label="What you say">
+      <div class="head"><div class="eyebrow">what you say · live</div><span class="eyebrow dim" id="engine"></span></div>
+      <div id="said"></div>
+      <button class="btn" id="jump">↓ live</button>
+      <div class="ideas" id="ideas"></div>
+      <div class="test-row" id="testRow" hidden><input id="testText" aria-label="test sentence" placeholder="type what you would say, then Enter (test mode)"><button class="btn" id="testBtn">Say</button></div>
+    </section>
+  </div>
+  <section id="focus" hidden aria-label="Focus view">
+    <div id="camera" aria-label="your camera"><span>starting camera…</span></div>
+    <div class="f-eyebrow" id="fEyebrow">now</div>
+    <div class="f-now" id="fNow">Press Listen</div>
+    <div class="f-desc" id="fDesc"></div>
+    <div class="f-next" id="fNext"></div>
+    <div class="f-dots" id="fDots" aria-label="points covered"></div>
+    <div class="f-heard" id="fHeard"></div>
+    <div id="fTake" aria-live="polite"></div>
+    <div class="f-foot"><button class="btn" id="fExit">Exit (Esc)</button><span class="keys"><kbd>Space</kbd> listen · <kbd>1</kbd> to <kbd>9</kbd> mark · <kbd>T</kbd> strip</span></div>
+  </section>
+  </div>
+</div>
+<dialog class="sheet" id="dlgMic" aria-label="Mic and camera">
+  <div class="bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="title">Mic and camera</span><div class="bar-end"><button class="btn" id="micDone">Done</button></div></div>
+  <div class="sheet-body">
+    <h3>Microphone</h3>
+    <select class="btn" id="mic" aria-label="Microphone"></select>
+    <h3>Your voice now</h3>
+    <span class="meter big" id="meterBig"><b></b><i></i></span>
+    <div class="stats"><span><b id="sLevel">·</b>level (dB)</span><span><b id="sPeak">·</b>peak (dB)</span><span><b id="sFloor">·</b>background noise</span></div>
+    <p>Talk normally. The bar turns green when the listener counts it as voice; the line is the sensitivity.</p>
+    <label><input type="checkbox" id="sensAuto" checked> Automatic sensitivity</label>
+    <label>Sensitivity <input type="range" id="sens" min="-60" max="-10" step="1" value="-40" disabled aria-label="Sensitivity in dB"> <span id="sensTxt">auto</span></label>
+    <label>Input volume <input type="range" id="gain" min="25" max="300" step="5" value="100" aria-label="Input volume"> <span id="gainTxt">100%</span></label>
+    <h3>Test yourself</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn primary" id="bTest">Record 5 seconds and play it back</button>
+      <button class="btn" id="bEcho" aria-pressed="false" title="Use headphones, or it will feed back">Hear yourself live (headphones)</button>
+    </div>
+    <p id="testStatus"></p>
+    <ul class="verdict" id="verdict"></ul>
+    <audio id="testAudio" controls hidden></audio>
+    <div class="heard" id="heard" hidden></div>
+    <h3>Camera</h3>
+    <p>A preview to compare cameras (your Mac's and your iPhone's, for example). Nothing is recorded here.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="bCam">Preview camera</button><select class="btn" id="cam" aria-label="Camera" hidden></select></div>
+    <video id="video" autoplay muted playsinline hidden></video>
+  </div>
+</dialog>
+<dialog class="sheet" id="dlgLook" aria-label="Appearance">
+  <div class="bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="title">Appearance</span><div class="bar-end"><button class="btn" id="lookDone">Done</button></div></div>
+  <div class="sheet-body">
+    <h3>Theme</h3>
+    <div class="themes" id="themes" role="radiogroup" aria-label="Theme"></div>
+    <h3>Color of the current point</h3>
+    <div class="accents" id="accents" role="radiogroup" aria-label="Color"></div>
+    <h3>Text</h3>
+    <label>Size <input type="range" id="scale" min="0.9" max="1.6" step="0.05" value="1" aria-label="Text size"> <span id="scaleTxt">100%</span></label>
+    <label><input type="checkbox" id="compact"> Compact: descriptions only on the current and the next point</label>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(function () {
+  var id = new URLSearchParams(location.search).get("talk") || "example";
+  if (!/^[a-z0-9-]{1,40}$/.test(id)) id = "example";
+  window.TALK_ID = id;
+  document.write('<script src="talks/' + id + '.js"><\/script>');
+})();
+</script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const { normalize, sounds, clock, label } = Core;
+const PARAMS = new URLSearchParams(location.search);
+const TEST = PARAMS.get("test") === "1";
+const ALLOW_BROWSER = PARAMS.get("engine") === "browser";
+const LANG = (PARAMS.get("lang") || "").replace(/[^A-Za-z-]/g, "").slice(0, 12);   // e.g. en, es; empty = the listener's default
+const PORT = 4492;
+let LISTENER = `http://127.0.0.1:${PORT}`;
+const CANDIDATES = [...new Set([location.protocol === "http:" ? location.origin : null, `http://127.0.0.1:${PORT}`].filter(Boolean))];
+
+// ---------- the talk ----------
+const TALK = window.TALK || { title: "", points: [] };
+const MISSING = !window.TALK;
+const take = Core.createTake(TALK.points);
+const P = take.points;
+const POINTS = P.filter(p => p.group === "point");
+const EXTRAS = (TALK.extras || []).map((b, i) => ({ ...b, i, aliases: (b.keys || []).flat().map(normalize).filter(a => a.trim().length > 1) }));
+const capital = s => (!s || /^[a-z0-9-]+\.[a-z]/.test(s)) ? s : s.charAt(0).toUpperCase() + s.slice(1);
+const short = (s, n) => (s = String(s || "")).length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
+const titleText = TALK.title || window.TALK_ID;
+document.title = `Unscripted · ${titleText}`;
+$("#title").textContent = `Unscripted · ${capital(titleText)}`;
+$("#h1").textContent = capital(titleText) || "Points";
+$("#eyebrow").textContent = TALK.subtitle || "talking points";
+// what a point shows: its big line, and the part of its text after "label:" (or all of it)
+const afterColon = p => { const k = (p.text || "").indexOf(":"); return p.label && k > 0 && k < 40 ? capital(p.text.slice(k + 1).trim()) : ""; };
+function face(p) {
+  if (p.group !== "point") return [p.text || "", ""];
+  if (!p.label) return [capital(p.text || ""), ""];
+  return [capital(p.label), afterColon(p) || p.text || ""];
+}
+
+// ---------- state ----------
+let engine = null;   // "mac" | "browser" | "test"
+let listening = false, t0 = 0, elapsed = 0;
+let seen = new Set(), filler = [], fillerFor;
+let es = null, rec = null, pip = null, pendingScroll = null;
+
+// ---------- the points ----------
+const GROUP_NAMES = { open: "Open with one", point: "Points", takeaway: "One takeaway", close: "Close" };
+const GROUP_BADGE = { open: "O", takeaway: "T", close: "C" };
+function drawPoints() {
+  let h = "", prev = null, n = 0;
+  const next = POINTS.find(x => x.state === "pending");
+  for (const p of P) {
+    if (p.group !== prev) { h += `<h2>${esc(GROUP_NAMES[p.group] || p.group)}</h2>`; prev = p.group; }
+    const num = p.group === "point" ? ++n : (GROUP_BADGE[p.group] || "·");
+    const [big, desc] = face(p);
+    const said = p.state === "done" ? ", covered" : p.state === "now" ? ", now" : "";
+    h += `<div class="pt ${p.state}${p.group !== "point" ? " side" : ""}${next && next.i === p.i ? " next" : ""}" data-i="${p.i}" role="button" tabindex="0" aria-pressed="${p.state !== "pending"}" aria-label="${esc(label(p) + said)}">
+      <span class="num"><span>${num}</span></span>
+      <b>${esc(big)}</b><span class="desc">${esc(desc)}</span>
+      <span class="stamp">${p.first != null ? clock(p.first) : ""}</span></div>`;
+  }
+  if (MISSING) h = `<p class="empty">No talk at <code>talks/${esc(window.TALK_ID)}.js</code>. Copy <code>talks/example.js</code> to start one.</p>`;
+  $("#points").innerHTML = h;
+  const covered = POINTS.filter(p => p.state !== "pending").length;
+  $("#count").textContent = `${covered} of ${POINTS.length} points`;
+  $("#fill").style.setProperty("--a", (POINTS.length ? covered / POINTS.length * 100 : 0) + "%");
+  if (pendingScroll != null) {
+    const el = document.querySelector(`.pt[data-i="${pendingScroll}"]`);
+    if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    pendingScroll = null;
+  }
+}
+$("#points").addEventListener("click", e => { const el = e.target.closest(".pt"); if (el) cycle(+el.dataset.i); });
+$("#points").addEventListener("keydown", e => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.closest(".pt")) { e.preventDefault(); e.stopPropagation(); cycle(+e.target.closest(".pt").dataset.i); }
+});
+function cycle(i) {
+  take.cycle(i, secs());
+  if (P[i].state === "now") pendingScroll = i;
+  drawAll(); saveLocal();
+}
+
+// ---------- matching what you say ----------
+function hear() {
+  const r = take.hear(secs());
+  if (r.firsts.length) toast(`You hit: ${short(label(P[r.firsts[r.firsts.length - 1]]), 48)}`, 1600);
+  if (r.hit.length && take.now != null) pendingScroll = take.now;
+  return r.hit.length > 0;
+}
+
+// ---------- what you say ----------
+function drawSaid() {
+  const box = $("#said"), right = $("#right");
+  const atBottom = right.scrollHeight - right.scrollTop - right.clientHeight < 80;
+  if (!take.finals.length && !take.partial) { box.innerHTML = `<p class="empty">${emptyMessage()}</p>`; return; }
+  const hitsAfter = k => take.marks.filter(m => m.after === k).map(m => `<div class="hit">${esc(short(label(P[m.i]), 48))} · ${clock(m.t)}</div>`).join("");
+  let h = hitsAfter(-1);
+  take.finals.forEach((f, k) => { h += `<div class="line"><time>${clock(f.t)}</time><p>${esc(f.text)}</p></div>` + hitsAfter(k); });
+  if (take.partial && take.partial.text) h += `<div class="line partial"><time>${clock(take.partial.t)}</time><p>${esc(take.partial.text)}</p></div>`;
+  box.innerHTML = h;
+  if (atBottom) right.scrollTop = right.scrollHeight;
+  $("#jump").classList.toggle("show", !atBottom);
+}
+$("#right").addEventListener("scroll", () => { const r = $("#right"); $("#jump").classList.toggle("show", r.scrollHeight - r.scrollTop - r.clientHeight > 80); });
+$("#jump").onclick = () => { const r = $("#right"); r.scrollTop = r.scrollHeight; $("#jump").classList.remove("show"); };
+
+// ---------- ideas ----------
+function drawIdeas() {
+  let h = "";
+  const p = take.now != null ? P[take.now] : null;
+  if (p && (p.ideas || []).length) h += `<h3>For this point${p.label ? " · " + esc(p.label) : ""}</h3><ul>${p.ideas.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  // what you said in the last ~45 s can bring up an extra story; otherwise three suggestions rotate per point
+  const t = secs();
+  const recent = normalize(take.finals.filter(f => f.t > t - 45).map(f => f.text).join(" ") + " " + (take.partial ? take.partial.text : ""));
+  let extras = EXTRAS.filter(b => b.aliases.some(a => sounds(a, recent)));
+  if (fillerFor !== take.now) {   // suggestions change when you move to another point, not with every word
+    fillerFor = take.now;
+    filler = EXTRAS.filter(b => !seen.has(b.i)).slice(0, 3);
+    if (filler.length < 3) { seen = new Set(); filler = filler.concat(EXTRAS.filter(b => !filler.includes(b)).slice(0, 3 - filler.length)); }
+    filler.forEach(b => seen.add(b.i));
+  }
+  if (extras.length < 2) extras = extras.concat(filler.filter(b => !extras.includes(b)));
+  extras = extras.slice(0, 3);
+  if (extras.length) h += `<h3>You could also mention</h3><ul>${extras.map(b => `<li>${esc(b.text)}</li>`).join("")}</ul>`;
+  const left = POINTS.filter(x => x.state === "pending");
+  if (left.length) h += `<h3>Still to cover</h3><div class="chips">${left.map(x => `<button data-i="${x.i}">${esc(capital(label(x)))}</button>`).join("")}</div>`;
+  else if (POINTS.length) h += `<h3>Still to cover</h3><p class="empty">You covered every point. Give one takeaway and close.</p>`;
+  $("#ideas").innerHTML = h;
+  $("#ideas").hidden = !h;
+}
+$("#ideas").addEventListener("click", e => {
+  const b = e.target.closest("button[data-i]");
+  if (b) { take.light(+b.dataset.i, secs(), true); pendingScroll = +b.dataset.i; drawAll(); saveLocal(); }
+});
+
+// ---------- the strip: a small window to park under your camera ----------
+const STRIP = '<div class="strip-box"><div class="strip-now"></div><div class="strip-row"><span class="strip-next"></span><span class="strip-heard"><span></span></span></div></div>';
+function drawStrip() {
+  if (!pip) return;
+  const d = pip.document;
+  const p = take.now != null ? P[take.now] : null;
+  const next = POINTS.find(x => x.state === "pending");
+  const last = (take.finals.slice(-2).map(f => f.text).join(" ") + " " + (take.partial ? take.partial.text : "")).trim();
+  d.querySelector(".strip-now").textContent = p ? face(p)[0] : (listening ? "talk…" : "press Listen");
+  d.querySelector(".strip-next").innerHTML = next ? `next: <b>${esc(capital(label(next)))}</b>` : "every point ✓";
+  d.querySelector(".strip-heard span").textContent = last.length > 90 ? "…" + last.slice(-90) : last;
+}
+function copyStyles(d) {   // the floating window has no address of its own: stylesheets go with their full address
+  for (const l of document.querySelectorAll('link[rel="stylesheet"]')) { const n = d.createElement("link"); n.rel = "stylesheet"; n.href = l.href; d.head.appendChild(n); }
+}
+async function openStrip() {
+  if (pip) { pip.close(); return; }
+  if ("documentPictureInPicture" in window) {
+    try { pip = await documentPictureInPicture.requestWindow({ width: 760, height: 112 }); }
+    catch (e) { toast("Couldn't open the strip: " + e.message, 3500); return; }
+    copyStyles(pip.document); copyLook(pip.document);
+    pip.document.body.innerHTML = STRIP;
+    pip.document.addEventListener("keydown", onKey);
+    pip.addEventListener("pagehide", () => { pip = null; $("#bStrip").classList.remove("hot"); });
+    $("#bStrip").classList.add("hot");
+    toast("Drag the strip under your camera", 2600);
+  } else {
+    const w = 760, x = Math.round((screen.availWidth - w) / 2);
+    const win = window.open("", "strip", `popup=yes,width=${w},height=120,left=${x},top=0`);
+    if (!win) { toast("The browser blocked the strip window", 3000); return; }
+    pip = win;
+    win.document.write("<!doctype html><title>Strip</title>" + STRIP);
+    copyStyles(win.document); copyLook(win.document);
+    win.addEventListener("beforeunload", () => { pip = null; $("#bStrip").classList.remove("hot"); });
+    $("#bStrip").classList.add("hot");
+    toast("This strip can't float on top in this browser; in Chrome it can", 3200);
+  }
+  drawStrip();
+}
+$("#bStrip").onclick = openStrip;
+
+function drawAll() { drawPoints(); drawSaid(); drawIdeas(); drawStrip(); drawFocus(); }
+
+// ---------- the take clock (it pauses when you pause) ----------
+function secs() { return listening ? elapsed + (Date.now() - t0) / 1000 : elapsed; }
+setInterval(() => { $("#clock").textContent = clock(secs()); }, 500);
+
+// ---------- the listener ----------
+function setStatus(cls, text) { const e = $("#status"); e.className = "status " + (cls || ""); e.textContent = text; }
+function emptyMessage() {
+  if (engine === "mac") return "Press <b>Listen</b> and talk. What you say shows up here with the time, so you can look back.";
+  if (engine === "browser") return "Press <b>Listen</b> and talk. The browser asks for the microphone the first time.";
+  if (engine === "test") return "Test mode: type what you would say below and press Enter.";
+  return "To hear you, start the listener: run <code>./start.sh</code> in the Unscripted folder and this page connects by itself.";
+}
+async function post(path, body) {
+  const r = await fetch(LISTENER + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
+  return r.json();
+}
+async function findListener() {
+  let j = null;
+  for (const c of CANDIDATES) {
+    try { const r = await fetch(c + "/api/ping", { cache: "no-store" }); const x = await r.json(); if (x && x.ok) { LISTENER = c; j = x; break; } } catch (e) { }
+  }
+  if (!j) return false;
+  try {
+    engine = "mac";
+    $("#engine").textContent = "listener: this Mac (Whisper, local)";
+    connectEvents();
+    const m = await (await fetch(LISTENER + "/api/mics", { cache: "no-store" })).json();
+    const sel = $("#mic"), saved = localStorage.getItem("unscripted.mic");
+    sel.innerHTML = (m.mics || []).map(x => `<option value="${x.id == null ? "" : x.id}">${esc(x.name)}${x.default ? " (default)" : ""}</option>`).join("");
+    const pick = [...sel.options].find(o => o.value === saved) || [...sel.options].find(o => / \(default\)$/.test(o.text));
+    if (pick) sel.value = pick.value;
+    if (!j.ready) setStatus("loading", "loading the model…"); else if (j.listening) setStatus("live", "listening"); else setStatus("", "ready to listen");
+    sendSettings();
+    return true;
+  } catch (e) { return false; }
+}
+let offset = 0;   // the listener counts from when it started listening; the page keeps its own take clock, with pauses
+const fromListener = t => t + offset;
+function connectEvents() {
+  if (es) es.close();
+  es = new EventSource(LISTENER + "/api/events");
+  es.onmessage = ev => {
+    let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+    if (d.type === "level") { drawLevel(d); return; }
+    if (d.type === "test") { drawTest(d); return; }
+    if (d.type === "state") {
+      if (d.error) { setStatus("bad", d.error.slice(0, 60)); toast(d.error, 5000); return; }
+      if (d.ready === false) setStatus("loading", "loading the model…");
+      else if (listening) setStatus("live", "listening");
+      else setStatus("", "ready to listen");
+      return;
+    }
+    if (!listening) return;
+    if (d.type === "partial") {
+      take.partial = { t: fromListener(d.t), text: d.text };
+      if (hear()) { drawAll(); saveLocal(); } else { drawSaid(); drawIdeas(); drawStrip(); drawFocus(); }
+    } else if (d.type === "final") {
+      take.finals.push({ t: fromListener(d.t), t_end: fromListener(d.t_end), time: d.time, text: d.text });
+      take.partial = null;
+      hear(); drawAll(); saveLocal();
+    }
+  };
+  es.onerror = () => { setStatus("bad", "lost the listener"); };
+}
+
+// the browser's own speech recognition: only with ?engine=browser, because it may send audio to its maker's servers
+function useBrowser() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return false;
+  engine = "browser"; $("#engine").textContent = "listener: this browser's speech service";
+  return true;
+}
+const LANGS = [...new Set([LANG, navigator.language, "en-US"].filter(Boolean))];
+let langIx = 0;
+function listenBrowser() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  rec = new SR(); rec.lang = LANGS[langIx]; rec.continuous = true; rec.interimResults = true;
+  rec.onresult = ev => {
+    let interim = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const r = ev.results[i];
+      if (r.isFinal) {
+        take.finals.push({ t: take.partial ? take.partial.t : secs(), t_end: secs(), time: new Date().toISOString().slice(0, 19), text: r[0].transcript.trim() });
+        take.partial = null;
+      } else interim += r[0].transcript;
+    }
+    if (interim.trim()) take.partial = { t: take.partial ? take.partial.t : secs(), text: interim.trim() };
+    hear(); drawAll(); saveLocal();
+  };
+  rec.onerror = e => {
+    if (e.error === "language-not-supported" && langIx < LANGS.length - 1) { langIx++; try { rec.abort(); } catch (x) { } setTimeout(listenBrowser, 200); return; }
+    if (e.error === "not-allowed") { setStatus("bad", "no mic permission"); toast("The browser has no permission to use the microphone", 4000); pause(); return; }
+    if (e.error === "network") { setStatus("bad", "this browser can't transcribe"); toast("This browser can't transcribe: start the listener with ./start.sh", 6000); pause(); return; }
+  };
+  rec.onend = () => { if (listening && engine === "browser") { try { rec.start(); } catch (x) { } } };
+  try { rec.start(); } catch (x) { toast("Couldn't start listening: " + x.message, 4000); }
+}
+
+async function listen() {
+  if (listening) return pause();
+  if (engine === "mac") {
+    const vocabulary = POINTS.map(p => p.label || "").filter(Boolean).join(", ");
+    const mic = $("#mic").value;
+    localStorage.setItem("unscripted.mic", mic);
+    let r;
+    try { r = await post("/api/listen", { mic: mic === "" ? null : +mic, vocabulary, language: LANG || null }); }
+    catch (e) { toast("Couldn't reach the listener", 3500); return; }
+    if (!r.ok) { setStatus("bad", "no microphone"); toast(r.error || "Couldn't open the microphone", 7000); return; }
+    offset = elapsed;   // the listener starts its clock at 0 every time
+  } else if (engine === "browser") listenBrowser();
+  else if (engine !== "test") { toast("Start the listener first: ./start.sh in Terminal", 4000); return; }
+  listening = true; t0 = Date.now();
+  $("#bListen").textContent = "Pause"; $("#bListen").classList.add("hot"); $("#bListen").classList.remove("primary");
+  setStatus("live", engine === "test" ? "test mode" : "listening");
+  drawAll();
+}
+async function pause() {
+  if (!listening) return;
+  elapsed = secs(); listening = false;
+  if (engine === "mac") { try { await post("/api/stop", {}); } catch (e) { } }
+  if (engine === "browser" && rec) { try { rec.stop(); } catch (e) { } }
+  if (take.partial) { take.finals.push({ ...take.partial, t_end: elapsed, time: new Date().toISOString().slice(0, 19) }); take.partial = null; }
+  $("#bListen").textContent = "Listen"; $("#bListen").classList.remove("hot"); $("#bListen").classList.add("primary");
+  setStatus("", "paused");
+  drawAll(); saveLocal();
+}
+$("#bListen").onclick = listen;
+$("#mic").onchange = async () => {
+  localStorage.setItem("unscripted.mic", $("#mic").value);
+  if (listening && engine === "mac") { await pause(); await listen(); }
+};
+
+// ---------- saving a take ----------
+function exportTake() {
+  return Core.summarize(take, { talk: window.TALK_ID, title: TALK.title, when: new Date().toLocaleString(), engine, seconds: secs() });
+}
+async function save(quiet) {
+  if (!take.finals.length) { if (!quiet) toast("Nothing to save yet", 2200); return; }
+  const { txt, json } = exportTake();
+  if (engine === "mac") {
+    try {
+      const r = await post("/api/save", { talk: window.TALK_ID, txt, json });
+      if (r.ok) { toast(`Saved: takes/${window.TALK_ID}/${r.stamp}`, 3000); return; }
+    } catch (e) { }
+  }
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+  for (const [name, body, type] of [[`${window.TALK_ID}-${stamp}.txt`, txt, "text/plain"], [`${window.TALK_ID}-${stamp}.json`, JSON.stringify(json, null, 1), "application/json"]]) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([body], { type })); a.download = name; a.click();
+  }
+  toast("Saved to your Downloads", 2500);
+}
+$("#bSave").onclick = () => save(false);
+async function newTake() {
+  if (take.finals.length && !confirm("Save this take and start a new one?")) return;
+  await pause();
+  await save(true);
+  take.reset(); elapsed = 0; seen = new Set(); filler = []; fillerFor = undefined;
+  localStorage.removeItem("unscripted.take." + window.TALK_ID);
+  drawAll(); toast("New take", 1500);
+}
+$("#bNew").onclick = newTake;
+// the take survives a reload or a crash, in this browser only
+function saveLocal() {
+  try {
+    localStorage.setItem("unscripted.take." + window.TALK_ID, JSON.stringify({ sig: take.signature(), finals: take.finals, marks: take.marks, elapsed: secs(),
+      points: P.map(p => [p.state === "now" ? "done" : p.state, p.first, p.last, p.upTo]) }));
+  } catch (e) { }
+}
+function restore() {
+  try {
+    const d = JSON.parse(localStorage.getItem("unscripted.take." + window.TALK_ID) || "null");
+    if (!d || !d.finals || !d.finals.length) return;
+    take.finals = d.finals; elapsed = d.elapsed || 0;
+    if (d.sig !== take.signature()) { toast("The points changed: your words are kept, the points start fresh", 4500); return; }
+    take.marks = d.marks || [];
+    (d.points || []).forEach((x, i) => { if (P[i]) [P[i].state, P[i].first, P[i].last, P[i].upTo] = x; });
+    toast("Picked up your last take (New take starts another)", 3500);
+  } catch (e) { }
+}
+
+// ---------- test mode: type instead of talking (?test=1) ----------
+if (TEST) {
+  $("#testRow").hidden = false;
+  const say = () => {
+    const v = $("#testText").value.trim(); if (!v) return;
+    if (!listening) { engine = "test"; listen(); }
+    take.finals.push({ t: secs(), t_end: secs(), time: new Date().toISOString().slice(0, 19), text: v }); take.partial = null;
+    $("#testText").value = ""; hear(); drawAll(); saveLocal();
+  };
+  $("#testBtn").onclick = say;
+  $("#testText").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); say(); } });
+  // for scripted demos and browser tests: __say("a sentence") or __say("words so far", true) for a partial
+  window.__say = (text, partial) => {
+    if (!listening) { engine = "test"; listen(); }
+    if (partial) take.partial = { t: secs(), text };
+    else { take.finals.push({ t: secs(), t_end: secs(), time: "", text }); take.partial = null; }
+    hear(); drawAll();
+  };
+}
+
+// ---------- keys ----------
+document.addEventListener("click", e => { const b = e.target.closest("button"); if (b) b.blur(); });
+function onKey(e) {
+  if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if (e.target && e.target.tagName === "BUTTON" && (e.code === "Space" || e.key === "Enter")) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (e.code === "Space") { e.preventDefault(); listen(); }
+  else if (/^[1-9]$/.test(e.key)) { const p = POINTS[+e.key - 1]; if (p) cycle(p.i); }
+  else if (k === "t") openStrip();
+  else if (k === "f") focusView();
+  else if (k === "m") openMic();
+  else if (e.key === "Escape" && !$("#focus").hidden) focusView(false);
+  else if (k === "s") save(false);
+  else if (k === "n") newTake();
+  else if (k === "r" && window.__app) record();
+}
+addEventListener("keydown", onKey);
+
+function toast(t, ms = 2400) { const a = $("#toast"); a.textContent = t; a.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => a.classList.remove("show"), ms); }
+
+// ---------- appearance: themes, the color of the current point, text size ----------
+// Every theme keeps small text (text-2 and text-3) at 4.5:1 contrast or more on its cards.
+const THEMES = [
+  { id: "paper", name: "Paper", dark: false, accent: "#7c4dff", v: {} },
+  { id: "glass", name: "Glass", dark: false, accent: "#7c4dff", glass: true, v: {} },
+  { id: "basic", name: "Basic", dark: false, accent: "#0a66ff", v: { bg: "#e6e6e8", window: "#ffffff", sheet: "#ffffff", side: "#f4f4f5", bar: "linear-gradient(180deg,#f7f7f7,#ececec)", text: "#111111", "text-2": "#3a3a3c", "text-3": "#5c5c60" } },
+  { id: "novel", name: "Novel", dark: false, accent: "#8b2b1f", v: { bg: "#d4cfb6", window: "#dfdbc3", sheet: "#ebe7d2", side: "#e2ddc6", bar: "linear-gradient(180deg,#e6e2cb,#dad5bc)", text: "#3b2322", "text-2": "#4f3433", "text-3": "#634544" } },
+  { id: "manpage", name: "Man Page", dark: false, accent: "#0040c0", v: { bg: "#efe38a", window: "#fef49c", sheet: "#fffbcc", side: "#f8ee96", bar: "linear-gradient(180deg,#fff6a8,#f4e98f)", text: "#000000", "text-2": "#262626", "text-3": "#454545" } },
+  { id: "pro", name: "Pro", dark: true, accent: "#a78bfa", v: { bg: "#000000", window: "#121212", sheet: "#1c1c1e", side: "#161616", bar: "linear-gradient(180deg,#222224,#1a1a1c)", text: "#f2f2f2", "text-2": "#c7c7cc", "text-3": "#a1a1a6" } },
+  { id: "midnight", name: "Midnight", dark: true, accent: "#8b7bff", v: { bg: "#070a12", window: "#111827", sheet: "#1a2235", side: "#141c2c", bar: "linear-gradient(180deg,#1b2438,#141c2c)", text: "#e8edf7", "text-2": "#c3cbdb", "text-3": "#9aa4b8" } },
+  { id: "homebrew", name: "Homebrew", dark: true, accent: "#39ff14", v: { bg: "#000000", window: "#050805", sheet: "#0b120b", side: "#081008", bar: "linear-gradient(180deg,#0f180f,#0a110a)", text: "#39ff14", "text-2": "#2fd312", "text-3": "#27b30f" } },
+  { id: "ocean", name: "Ocean", dark: true, accent: "#ffd75e", v: { bg: "#14306f", window: "#1d449c", sheet: "#244fb0", side: "#2149a6", bar: "linear-gradient(180deg,#2552b6,#1f489f)", text: "#ffffff", "text-2": "#e3ebff", "text-3": "#d6e1ff" } },
+  { id: "grass", name: "Grass", dark: true, accent: "#ffd75e", v: { bg: "#0a4a25", window: "#0f6633", sheet: "#12733a", side: "#0e5f30", bar: "linear-gradient(180deg,#137a3e,#0f6633)", text: "#fff6c8", "text-2": "#fff0a5", "text-3": "#f3e9a6" } },
+  { id: "redsands", name: "Red Sands", dark: true, accent: "#ffcf70", v: { bg: "#5e1c16", window: "#7a251e", sheet: "#8a2e25", side: "#80281f", bar: "linear-gradient(180deg,#8e3127,#7a251e)", text: "#f5ead2", "text-2": "#e9dcbe", "text-3": "#dccfae" } },
+];
+const ACCENTS = ["#7c4dff", "#e8481c", "#0a66ff", "#1c9c5b", "#d4247a", "#f0a500", "#00a3a3"];
+const HEX = /^#[0-9a-f]{6}$/i;
+let look = { theme: "paper", accent: null, scale: 1, compact: false };
+try { Object.assign(look, JSON.parse(localStorage.getItem("unscripted.look") || "{}")); } catch (e) { }
+if (look.accent && !HEX.test(look.accent)) look.accent = null;
+look.scale = Math.min(1.6, Math.max(0.9, +look.scale || 1));
+// the Mac app loads the page with ?native=1: Glass by default, and Cmd+[ / Cmd+] call __veil
+if (PARAMS.get("native") === "1") {
+  document.documentElement.classList.add("native");
+  if (!localStorage.getItem("unscripted.look")) look.theme = "glass";
+  let veil = +(localStorage.getItem("unscripted.veil") || .22);
+  const setVeil = () => document.documentElement.style.setProperty("--veil", veil.toFixed(2));
+  window.__veil = d => { veil = Math.min(.7, Math.max(0, veil + d)); setVeil(); try { localStorage.setItem("unscripted.veil", veil); } catch (e) { } return veil; };
+  setVeil();
+}
+const luminance = hex => { const c = hex.replace("#", "").match(/.{2}/g).map(x => parseInt(x, 16) / 255).map(v => v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const darken = (hex, f) => "#" + hex.replace("#", "").match(/.{2}/g).map(x => Math.round(parseInt(x, 16) * f).toString(16).padStart(2, "0")).join("");
+function applyLook() {
+  const theme = THEMES.find(x => x.id === look.theme) || THEMES[0];
+  const root = document.documentElement;
+  for (const k of ["bg", "window", "sheet", "side", "bar", "text", "text-2", "text-3"]) root.style.removeProperty("--" + k);
+  for (const [k, val] of Object.entries(theme.v)) root.style.setProperty("--" + k, val);
+  const ac = look.accent || theme.accent;
+  root.style.setProperty("--accent", ac);
+  root.style.setProperty("--accent-2", darken(ac, .82));
+  root.style.setProperty("--accent-ink", luminance(ac) > .35 ? "#111111" : "#ffffff");
+  root.style.setProperty("--scale", look.scale);
+  root.classList.toggle("dark", theme.dark);
+  root.classList.toggle("glass", !!theme.glass);
+  document.body.classList.toggle("compact", !!look.compact);
+  try { localStorage.setItem("unscripted.look", JSON.stringify(look)); } catch (e) { }
+  if (pip) copyLook(pip.document);
+  drawLookSheet();
+}
+function copyLook(d) {
+  d.documentElement.className = "strip " + [...document.documentElement.classList].filter(c => c !== "strip").join(" ");
+  d.documentElement.setAttribute("style", document.documentElement.getAttribute("style") || "");
+}
+function drawLookSheet() {
+  const theme = THEMES.find(x => x.id === look.theme) || THEMES[0];
+  $("#themes").innerHTML = THEMES.map(x => {
+    const v = x.v, f = v.bg || "#F3EDE3", h = v.sheet || "#fffdf9", tx = v.text || "#1d1d1f";
+    const ball = x.glass ? "radial-gradient(circle at 30% 25%,#ffd2b0,#f0a07a 60%,#e8481c)" : `conic-gradient(${x.accent} 0 25%,${tx} 0 50%,${h} 0 75%,${f} 0)`;
+    return `<button class="theme" role="radio" aria-checked="${x.id === theme.id}" data-theme="${x.id}"><span class="ball" style="background:${ball}"></span>${esc(x.name)}</button>`;
+  }).join("");
+  const ac = look.accent || theme.accent;
+  $("#accents").innerHTML = `<button role="radio" aria-checked="${!look.accent}" data-accent="" title="the theme's color" aria-label="the theme's color" style="background:${theme.accent}"></button>` +
+    ACCENTS.map(c => `<button role="radio" aria-checked="${look.accent === c}" data-accent="${c}" aria-label="color ${c}" style="background:${c}"></button>`).join("") +
+    `<input type="color" id="accentFree" value="${ac}" aria-label="another color">`;
+  $("#scale").value = look.scale; $("#scaleTxt").textContent = Math.round(look.scale * 100) + "%";
+  $("#compact").checked = !!look.compact;
+}
+$("#themes").addEventListener("click", e => { const b = e.target.closest("[data-theme]"); if (b) { look.theme = b.dataset.theme; look.accent = null; applyLook(); } });
+$("#accents").addEventListener("click", e => { const b = e.target.closest("[data-accent]"); if (b) { look.accent = b.dataset.accent || null; applyLook(); } });
+$("#accents").addEventListener("input", e => { if (e.target.id === "accentFree" && HEX.test(e.target.value)) { look.accent = e.target.value; applyLook(); } });
+$("#scale").addEventListener("input", e => { look.scale = +e.target.value; applyLook(); });
+$("#compact").addEventListener("change", e => { look.compact = e.target.checked; applyLook(); });
+$("#bLook").onclick = () => { drawLookSheet(); $("#dlgLook").showModal(); };
+$("#lookDone").onclick = () => $("#dlgLook").close();
+
+// ---------- the mic sheet ----------
+const dB = x => 20 * Math.log10(Math.max(x, 1e-6));
+const pct = d => Math.max(0, Math.min(100, (d + 60) / 60 * 100));   // -60 dB = empty, 0 dB = full
+let peakSeen = -99, peakUntil = 0;
+function drawLevel(d) {
+  const nd = dB(d.n), ud = dB(d.u || 0.006), voice = d.n > (d.u || 0.006);
+  for (const m of [$("#meter"), $("#meterBig")]) {
+    m.querySelector("b").style.width = pct(nd) + "%";
+    m.querySelector("i").style.setProperty("--u", pct(ud) + "%");
+    m.classList.toggle("voice", voice);
+  }
+  if ($("#dlgMic").open) {
+    const pd = dB(d.p || 0), ms = Date.now();
+    if (pd > peakSeen || ms > peakUntil) { peakSeen = pd; peakUntil = ms + 1500; }
+    $("#sLevel").textContent = Math.round(nd); $("#sPeak").textContent = Math.round(peakSeen);
+    $("#sFloor").textContent = settings.threshold == null ? Math.round(ud - 9.5) : "·";
+    if (settings.threshold == null) { $("#sens").value = Math.round(ud); $("#sensTxt").textContent = "auto (" + Math.round(ud) + " dB)"; }
+  }
+}
+let settings = { gain: 1, threshold: null };
+try { Object.assign(settings, JSON.parse(localStorage.getItem("unscripted.settings") || "{}")); } catch (e) { }
+async function sendSettings() {
+  try { localStorage.setItem("unscripted.settings", JSON.stringify(settings)); } catch (e) { }
+  $("#gain").value = Math.round(settings.gain * 100); $("#gainTxt").textContent = Math.round(settings.gain * 100) + "%";
+  $("#sensAuto").checked = settings.threshold == null; $("#sens").disabled = settings.threshold == null;
+  if (settings.threshold != null) { $("#sens").value = Math.round(dB(settings.threshold)); $("#sensTxt").textContent = Math.round(dB(settings.threshold)) + " dB"; }
+  if (engine !== "mac") return;
+  try { await post("/api/settings", { gain: settings.gain, threshold: settings.threshold }); } catch (e) { }
+}
+$("#gain").addEventListener("input", e => { settings.gain = +e.target.value / 100; sendSettings(); });
+$("#sensAuto").addEventListener("change", e => { settings.threshold = e.target.checked ? null : Math.pow(10, +$("#sens").value / 20); sendSettings(); });
+$("#sens").addEventListener("input", e => { if (!$("#sensAuto").checked) { settings.threshold = Math.pow(10, +e.target.value / 20); sendSettings(); } });
+async function openMic() {
+  if ($("#dlgMic").open) return closeMic();
+  $("#dlgMic").showModal();
+  sendSettings();
+  if (engine !== "mac") { $("#testStatus").textContent = "The mic test needs the listener (./start.sh)."; return; }
+  const mic = $("#mic").value;
+  try { const r = await post("/api/monitor", { mic: mic === "" ? null : +mic, on: true }); $("#testStatus").textContent = r.ok ? "Listening to " + (r.mic || "the microphone") + "." : r.error; }
+  catch (e) { $("#testStatus").textContent = "Couldn't reach the listener."; }
+}
+function closeMic() { if ($("#dlgMic").open) $("#dlgMic").close(); }
+$("#dlgMic").addEventListener("close", async () => {
+  stopCam();
+  $("#bEcho").setAttribute("aria-pressed", "false");
+  if (engine === "mac") { try { await post("/api/echo", { on: false }); await post("/api/monitor", { on: false }); } catch (e) { } }
+});
+$("#bMic").onclick = openMic;
+$("#micDone").onclick = closeMic;
+$("#mic").addEventListener("change", async () => {
+  if ($("#dlgMic").open && engine === "mac" && !listening) { const mic = $("#mic").value; try { await post("/api/monitor", { mic: mic === "" ? null : +mic, on: true }); } catch (e) { } }
+});
+$("#bTest").onclick = async () => {
+  if (engine !== "mac") return;
+  $("#verdict").innerHTML = ""; $("#heard").hidden = true; $("#testAudio").hidden = true;
+  try { const r = await post("/api/test", { seconds: 5 }); if (!r.ok) $("#testStatus").textContent = r.error; } catch (e) { }
+};
+let countdown = null;
+function drawTest(d) {
+  if (d.phase === "recording") {
+    let s = d.seconds; clearInterval(countdown);
+    $("#testStatus").textContent = `Talk like you're recording… ${s}`;
+    countdown = setInterval(() => { s--; $("#testStatus").textContent = s > 0 ? `Talk like you're recording… ${s}` : "Done, checking…"; if (s <= 0) clearInterval(countdown); }, 1000);
+  } else if (d.phase === "recorded") {
+    $("#testStatus").textContent = `Your voice: ${Math.round(d.voice_db)} dB · background noise: ${Math.round(d.floor_db)} dB · peak: ${Math.round(d.peak_db)} dB`;
+    $("#verdict").innerHTML = (d.verdict || []).map(([c, x]) => `<li class="${esc(c)}">${c === "ok" ? "✓" : "!"} ${esc(x)}</li>`).join("");
+    const a = $("#testAudio"); a.src = LISTENER + "/api/test.wav?t=" + Date.now(); a.hidden = false; a.play().catch(() => { });
+    $("#heard").hidden = false; $("#heard").textContent = "Transcribing what you said…";
+  } else if (d.phase === "text") {
+    $("#heard").hidden = false; $("#heard").textContent = "Heard: " + d.text;
+  }
+}
+$("#bEcho").onclick = async () => {
+  if (engine !== "mac") return;
+  const on = $("#bEcho").getAttribute("aria-pressed") !== "true";
+  try { const r = await post("/api/echo", { on }); if (!r.ok) { toast(r.error, 3000); return; } $("#bEcho").setAttribute("aria-pressed", String(r.echo)); } catch (e) { }
+};
+// the camera here is only a preview in the browser, to compare cameras
+let camStream = null;
+async function previewCam(id) {
+  stopCam();
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: id ? { deviceId: { exact: id }, width: { ideal: 1920 } } : { width: { ideal: 1920 } }, audio: false });
+    $("#video").srcObject = camStream; $("#video").hidden = false;
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === "videoinput");
+    const current = camStream.getVideoTracks()[0].getSettings().deviceId;
+    $("#cam").innerHTML = cams.map(c => `<option value="${esc(c.deviceId)}" ${c.deviceId === current ? "selected" : ""}>${esc(c.label || "camera")}</option>`).join("");
+    $("#cam").hidden = cams.length < 2;
+    const s = camStream.getVideoTracks()[0].getSettings();
+    $("#bCam").textContent = `Stop camera (${s.width || "?"}×${s.height || "?"})`;
+  } catch (e) { toast("Camera: " + e.message, 4000); }
+}
+function stopCam() { if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; $("#video").hidden = true; $("#bCam").textContent = "Preview camera"; }
+$("#bCam").onclick = () => camStream ? stopCam() : previewCam();
+$("#cam").onchange = e => previewCam(e.target.value);
+
+// ---------- focus view: the current point, big ----------
+function focusView(force) {
+  const f = $("#focus"), on = force === undefined ? f.hidden : force;
+  f.hidden = !on;
+  $("#bFocus").setAttribute("aria-pressed", String(on));
+  if (on) drawFocus();
+  if (window.__app) placeCamera();
+}
+function drawFocus() {
+  if ($("#focus").hidden) return;
+  const p = take.now != null ? P[take.now] : null;
+  const pending = POINTS.filter(x => x.state === "pending" && (!p || x.i !== p.i));
+  const main = p || pending[0] || null, next = p ? pending[0] : pending[1];
+  $("#fEyebrow").textContent = p ? (p.group === "point" ? "now" : GROUP_NAMES[p.group] || "now") : (main ? "start with" : "done");
+  $("#fNow").textContent = main ? face(main)[0] : "You covered every point";
+  $("#fDesc").textContent = main ? (main.group === "point" ? afterColon(main) : "") : "Give one takeaway and close.";
+  $("#fNext").innerHTML = next ? `next: <b>${esc(capital(label(next)))}</b>` : "";
+  $("#fDots").innerHTML = POINTS.map((x, k) => `<span class="${x.state}" title="${esc(label(x))}">${x.state === "done" ? "✓" : k + 1}</span>`).join("");
+  const last = (take.finals.slice(-1).map(f => f.text).join(" ") + " " + (take.partial ? take.partial.text : "")).trim();
+  $("#fHeard").textContent = last.length > 140 ? "…" + last.slice(-140) : last;
+}
+$("#bFocus").onclick = () => focusView();
+$("#fExit").onclick = () => focusView(false);
+
+// ---------- the Mac app: camera and Record ----------
+// Only inside Unscripted.app (window.webkit.messageHandlers.app). In a browser none of this exists.
+const APP = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.app;
+window.__app = !!APP;
+let vid = null;   // {recording, start: take seconds when the video started, since: Date.now()}
+function toApp(msg) { try { APP.postMessage(msg); } catch (e) { } }
+function placeCamera() {
+  const c = $("#camera");
+  if ($("#focus").hidden || !c.offsetWidth) return toApp({ type: "camera", rect: null });
+  const r = c.getBoundingClientRect();
+  toApp({ type: "camera", rect: { x: r.left, y: r.top, w: r.width, h: r.height } });
+}
+async function record() {
+  if (!window.__app) return;
+  if (vid && vid.recording) { toApp({ type: "stop" }); $("#bRec").textContent = "Saving…"; return; }
+  if (!listening && engine) await listen();
+  vid = { recording: true, start: secs(), since: Date.now() };
+  toApp({ type: "record", talk: window.TALK_ID });
+}
+// the app answers here
+window.__recording = d => {
+  const b = $("#bRec");
+  if (d.state === "recording") {
+    vid = vid || { recording: true, start: secs(), since: Date.now() };
+    vid.file = d.file; b.classList.add("hot"); b.textContent = "Stop";
+    $("#fTake").innerHTML = `Recording to <b>${esc(d.folder || "")}</b>`;
+    clearInterval(vid.timer); vid.timer = setInterval(() => { b.textContent = "Stop " + clock((Date.now() - vid.since) / 1000); }, 500);
+  } else if (d.state === "saved") {
+    if (vid) clearInterval(vid.timer);
+    b.classList.remove("hot"); b.textContent = "Record";
+    const start = vid ? vid.start : 0;
+    const { txt, json } = exportTake();
+    json.video = { file: d.file, seconds: d.seconds, starts_at: start, note: "t in sentences and points is take time; in the video it is t minus starts_at" };
+    json.video_sentences = take.finals.filter(f => f.t >= start - 1).map(f => ({ t: Math.max(0, +(f.t - start).toFixed(1)), text: f.text }));
+    json.video_points = P.filter(p => p.first != null && p.first >= start - 1).map(p => ({ label: label(p), t: +(p.first - start).toFixed(1) }));
+    toApp({ type: "take", file: d.file, txt, json: JSON.stringify(json, null, 1) });
+    vid = null;
+    $("#fTake").innerHTML = `Saved <b>${esc(d.name)}</b> (${clock(d.seconds)}, ${esc(d.mb)} MB) in ${esc(d.folder)}.`;
+    toast(`Saved ${d.name}`, 4000);
+  } else if (d.state === "error") {
+    if (vid) clearInterval(vid.timer);
+    vid = null; b.classList.remove("hot"); b.textContent = "Record";
+    $("#fTake").textContent = d.text; toast(d.text, 8000);
+  } else if (d.state === "camera") {
+    document.documentElement.classList.toggle("has-camera", !!d.ok);
+    const sp = $("#camera span"); if (sp) sp.textContent = d.ok ? "" : (d.text || "no camera");
+    if (d.ok && $("#focus").hidden) focusView(true); else placeCamera();
+  }
+};
+if (window.__app) {
+  document.documentElement.classList.add("has-camera");
+  $("#bRec").onclick = record;
+  new ResizeObserver(placeCamera).observe($("#camera"));
+  addEventListener("resize", placeCamera);
+  toApp({ type: "ready" });
+}
+
+// ---------- edit the talk file while the page is open: it reloads when you pause ----------
+let talkText = null, talkChanged = false;
+async function watchTalk() {
+  try {
+    const t = await (await fetch(`talks/${window.TALK_ID}.js`, { cache: "no-store" })).text();
+    if (talkText === null) { talkText = t; return; }
+    if (t !== talkText) talkChanged = true;
+  } catch (e) { return; }
+  if (!talkChanged) return;
+  if (!listening && !vid) { saveLocal(); location.reload(); }
+  else setStatus("loading", "new points: they load when you pause");
+}
+if (!TEST && location.protocol.startsWith("http")) { setInterval(watchTalk, 4000); watchTalk(); }
+
+// ---------- start ----------
+applyLook();
+restore();
+drawAll();
+(async () => {
+  if (TEST) { engine = "test"; $("#engine").textContent = "listener: test mode"; setStatus("", "test mode"); drawAll(); return; }
+  if (await findListener()) { drawAll(); return; }
+  if (ALLOW_BROWSER && !navigator.brave && useBrowser()) { setStatus("", "ready"); drawAll(); return; }
+  setStatus("bad", "no listener"); drawAll();
+  // the listener can start later: keep looking every 3 s
+  const retry = setInterval(async () => { if (await findListener()) { clearInterval(retry); drawAll(); toast("The listener is ready", 2200); } }, 3000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+# your takes (transcripts) stay on your machine
+takes/
+# so do your talks: only the example is shared
+talks/*
+!talks/example.js

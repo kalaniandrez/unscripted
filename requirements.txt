@@ -1,0 +1,4 @@
+# The listener: live speech-to-text on Apple Silicon (tested with Python 3.14).
+mlx-whisper>=0.4
+sounddevice>=0.4
+numpy>=1.24

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Unscripted icon: a cream card with three lines, the middle one lit as the current point, and a record dot.
+       macOS grid: an 824 px rounded square inside 1024. -->
+  <defs>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F3EBDA"/>
+      <stop offset="1" stop-color="#E2D7C0"/>
+    </linearGradient>
+    <linearGradient id="lit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#93362A"/>
+      <stop offset="1" stop-color="#6E2318"/>
+    </linearGradient>
+    <radialGradient id="dot" cx=".38" cy=".34" r=".7">
+      <stop offset="0" stop-color="#FF6B57"/>
+      <stop offset=".6" stop-color="#E0301F"/>
+      <stop offset="1" stop-color="#B8200F"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#3A2414" flood-opacity=".28"/>
+    </filter>
+    <filter id="glow" x="-30%" y="-80%" width="160%" height="260%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+    <clipPath id="shape"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+  </defs>
+
+  <g filter="url(#shadow)">
+    <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#card)"/>
+  </g>
+  <g clip-path="url(#shape)">
+    <!-- line above: already read -->
+    <rect x="232" y="284" width="420" height="54" rx="27" fill="#5E4B3C" opacity=".26"/>
+    <!-- the current point: lit in dark red, with a soft glow -->
+    <rect x="212" y="434" width="600" height="92" rx="46" fill="#B3402E" opacity=".45" filter="url(#glow)"/>
+    <rect x="212" y="434" width="600" height="92" rx="46" fill="url(#lit)"/>
+    <rect x="236" y="444" width="552" height="18" rx="9" fill="#FFFFFF" opacity=".16"/>
+    <!-- line below: what comes next -->
+    <rect x="232" y="622" width="500" height="54" rx="27" fill="#5E4B3C" opacity=".26"/>
+    <rect x="232" y="726" width="300" height="54" rx="27" fill="#5E4B3C" opacity=".16"/>
+  </g>
+  <!-- the record dot -->
+  <circle cx="770" cy="254" r="62" fill="#F7F0E2"/>
+  <circle cx="770" cy="254" r="46" fill="url(#dot)"/>
+  <circle cx="756" cy="238" r="12" fill="#FFFFFF" opacity=".45"/>
+</svg>
